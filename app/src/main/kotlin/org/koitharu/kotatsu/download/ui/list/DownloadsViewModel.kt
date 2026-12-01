@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.download.ui.list
 
+import android.net.Uri
 import androidx.collection.ArrayMap
 import androidx.collection.LongSet
 import androidx.collection.LongSparseArray
@@ -31,6 +32,8 @@ import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
 import org.koitharu.kotatsu.core.util.ext.calculateTimeAgo
 import org.koitharu.kotatsu.core.util.ext.call
 import org.koitharu.kotatsu.core.util.ext.isEmpty
+import org.koitharu.kotatsu.core.util.ext.isWriteable
+import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.download.domain.DownloadState
 import org.koitharu.kotatsu.download.ui.list.chapters.DownloadChapter
 import org.koitharu.kotatsu.download.ui.worker.DownloadWorker
@@ -40,6 +43,9 @@ import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.list.ui.model.LoadingState
 import org.koitharu.kotatsu.local.data.LocalMangaRepository
 import org.koitharu.kotatsu.local.data.LocalStorageChanges
+import org.koitharu.kotatsu.local.data.LocalStorageManager
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaOutcome
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaUseCase
 import org.koitharu.kotatsu.local.domain.model.LocalManga
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.util.mapToSet
@@ -55,6 +61,8 @@ class DownloadsViewModel @Inject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
 	@LocalStorageChanges private val localStorageChanges: MutableSharedFlow<LocalManga?>,
 	private val localMangaRepository: LocalMangaRepository,
+	private val moveLocalMangaUseCase: MoveLocalMangaUseCase,
+	private val localStorageManager: LocalStorageManager,
 ) : BaseViewModel() {
 
 	private val mangaCache = LongSparseArray<Manga>()
@@ -71,6 +79,7 @@ class DownloadsViewModel @Inject constructor(
 		.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
 	val onActionDone = MutableEventFlow<ReversibleAction>()
+	val onMoveOutcome = MutableEventFlow<MoveLocalMangaOutcome>()
 
 	val items = works.map {
 		it?.toUiList() ?: listOf(LoadingState())
@@ -179,6 +188,32 @@ class DownloadsViewModel @Inject constructor(
 		launchJob(Dispatchers.Default) {
 			workScheduler.removeCompleted()
 			onActionDone.call(ReversibleAction(R.string.downloads_removed, null))
+		}
+	}
+
+	fun moveToFolder(ids: Set<Long>, uri: Uri) {
+		launchJob(Dispatchers.Default) {
+			val snapshot = works.value ?: return@launchJob
+			val selected = snapshot.filter { it.id.mostSignificantBits in ids }
+			val manga = selected.mapNotNull { it.manga }
+			val outcome = runCatchingCancellable {
+				localStorageManager.takePermissions(uri)
+				val dir = localStorageManager.resolveUri(uri)
+				check(dir.isWriteable()) { "Target directory is not writable: $dir" }
+				val result = moveLocalMangaUseCase(manga, dir)
+				// Items without a manga cannot be located on disk and count as failed
+				MoveLocalMangaOutcome.Completed(
+					MoveLocalMangaUseCase.Result(
+						moved = result.moved,
+						failed = result.failed + (selected.size - manga.size),
+					),
+				)
+			}.onFailure {
+				it.printStackTraceDebug()
+			}.getOrElse {
+				MoveLocalMangaOutcome.TargetUnavailable
+			}
+			onMoveOutcome.call(outcome)
 		}
 	}
 
