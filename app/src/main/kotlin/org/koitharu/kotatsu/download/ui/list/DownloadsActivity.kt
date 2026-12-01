@@ -11,9 +11,11 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import coil3.ImageLoader
+import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.router
+import org.koitharu.kotatsu.core.os.OpenDocumentTreeHelper
 import org.koitharu.kotatsu.core.ui.BaseActivity
 import org.koitharu.kotatsu.core.ui.list.ListSelectionController
 import org.koitharu.kotatsu.core.ui.list.RecyclerScrollKeeper
@@ -24,6 +26,7 @@ import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.databinding.ActivityDownloadsBinding
 import org.koitharu.kotatsu.download.ui.worker.DownloadWorker
 import org.koitharu.kotatsu.list.ui.adapter.TypedListSpacingDecoration
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaOutcome
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -39,6 +42,16 @@ class DownloadsActivity : BaseActivity<ActivityDownloadsBinding>(),
 
 	private val viewModel by viewModels<DownloadsViewModel>()
 	private lateinit var selectionController: ListSelectionController
+
+	private var pendingMoveIds: Set<Long>? = null
+
+	private val pickFolderLauncher = OpenDocumentTreeHelper(this) { uri ->
+		val ids = pendingMoveIds
+		pendingMoveIds = null
+		if (uri != null && !ids.isNullOrEmpty()) {
+			viewModel.moveToFolder(ids, uri)
+		}
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
@@ -62,6 +75,7 @@ class DownloadsActivity : BaseActivity<ActivityDownloadsBinding>(),
 		addMenuProvider(DownloadsMenuProvider(this, viewModel))
 		viewModel.items.observe(this, downloadsAdapter)
 		viewModel.onActionDone.observeEvent(this, ReversibleActionObserver(viewBinding.recyclerView))
+		viewModel.onMoveOutcome.observeEvent(this) { showMoveResult(it) }
 		val menuInvalidator = MenuInvalidator(this)
 		viewModel.hasActiveWorks.observe(this, menuInvalidator)
 		viewModel.hasPausedWorks.observe(this, menuInvalidator)
@@ -165,6 +179,13 @@ class DownloadsActivity : BaseActivity<ActivityDownloadsBinding>(),
 				true
 			}
 
+			R.id.action_move -> {
+				pendingMoveIds = controller.snapshot()
+				pickFolderLauncher.launch(null)
+				mode?.finish()
+				true
+			}
+
 			R.id.action_select_all -> {
 				controller.addAll(viewModel.allIds())
 				true
@@ -180,16 +201,36 @@ class DownloadsActivity : BaseActivity<ActivityDownloadsBinding>(),
 		var canResume = true
 		var canCancel = true
 		var canRemove = true
+		var canMove = snapshot.isNotEmpty()
 		for (item in snapshot) {
 			canPause = canPause and item.canPause
 			canResume = canResume and item.canResume
 			canCancel = canCancel and !item.workState.isFinished
 			canRemove = canRemove and item.workState.isFinished
+			canMove = canMove and item.workState.isFinished
 		}
 		menu.findItem(R.id.action_pause)?.isVisible = canPause
 		menu.findItem(R.id.action_resume)?.isVisible = canResume
 		menu.findItem(R.id.action_cancel)?.isVisible = canCancel
 		menu.findItem(R.id.action_remove)?.isVisible = canRemove
+		menu.findItem(R.id.action_move)?.isVisible = canMove
 		return super.onPrepareActionMode(controller, mode, menu)
+	}
+
+	private fun showMoveResult(outcome: MoveLocalMangaOutcome) {
+		val text = when (outcome) {
+			is MoveLocalMangaOutcome.Completed -> {
+				val result = outcome.result
+				when {
+					result.failed == 0 -> getString(R.string.manga_moved, result.moved)
+					result.moved == 0 -> getString(R.string.manga_move_failed, result.failed)
+					else -> getString(R.string.manga_moved, result.moved) + " • " +
+						getString(R.string.manga_move_failed, result.failed)
+				}
+			}
+
+			MoveLocalMangaOutcome.TargetUnavailable -> getString(R.string.operation_not_supported)
+		}
+		Snackbar.make(viewBinding.recyclerView, text, Snackbar.LENGTH_LONG).show()
 	}
 }
