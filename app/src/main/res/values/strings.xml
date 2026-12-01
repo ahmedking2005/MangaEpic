@@ -529,6 +529,7 @@
     <string name="main_screen_sections">Main screen sections</string>
     <string name="items_limit_exceeded">No more items can be added</string>
     <string name="to_top">To top</string>
+    <string name="move_to_folder">Move to folder…</string>
     <string name="moved_to_top">Moved to top</string>
     <string name="zoom_out">Zoom out</string>
     <string name="zoom_in">Zoom in</string>
@@ -797,6 +798,8 @@ Optional — skip it and you appear as anon.</string>
     <string name="migrate">Migrate</string>
     <string name="migrate_confirmation">Manga \"%1$s\" from \"%2$s\" will be replaced with \"%3$s\" from \"%4$s\" in your history and favorites (if present)</string>
     <string name="manga_migration">Manga migration</string>
+    <string name="manga_move_failed">Could not move %1$d manga</string>
+    <string name="manga_moved">Moved %1$d manga</string>
     <string name="migration_completed">Migration completed</string>
     <string name="delete_read_chapters">Delete read chapters</string>
     <string name="no_chapters_deleted">No chapters have been deleted</string>
