@@ -17,6 +17,7 @@ import com.google.android.material.snackbar.Snackbar
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.nav.router
+import org.koitharu.kotatsu.core.os.OpenDocumentTreeHelper
 import org.koitharu.kotatsu.core.ui.list.ListSelectionController
 import org.koitharu.kotatsu.core.ui.widgets.TipView
 import org.koitharu.kotatsu.core.util.ShareHelper
@@ -26,12 +27,24 @@ import org.koitharu.kotatsu.core.util.ext.tryLaunch
 import org.koitharu.kotatsu.databinding.FragmentListBinding
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaOutcome
+import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.remotelist.ui.MangaSearchMenuProvider
 import org.koitharu.kotatsu.search.ui.MangaListActivity
 import org.koitharu.kotatsu.remotelist.ui.RemoteListFragment
 import org.koitharu.kotatsu.settings.storage.RequestStorageManagerPermissionContract
 
 class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
+
+	private var pendingMoveItems: Set<Manga>? = null
+
+	private val pickFolderLauncher = OpenDocumentTreeHelper(this) { uri ->
+		val items = pendingMoveItems
+		pendingMoveItems = null
+		if (uri != null && !items.isNullOrEmpty()) {
+			viewModel.moveToFolder(items, uri)
+		}
+	}
 
 	private val permissionRequestLauncher = registerForActivityResult(
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -69,6 +82,7 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
             },
         )
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+		viewModel.onMoveOutcome.observeEvent(viewLifecycleOwner) { showMoveResult(it) }
 	}
 
 	override fun onEmptyActionClick() {
@@ -106,6 +120,13 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		item: MenuItem,
 	): Boolean {
 		return when (item.itemId) {
+			R.id.action_move -> {
+				pendingMoveItems = selectedItems
+				pickFolderLauncher.launch(null)
+				mode?.finish()
+				true
+			}
+
 			R.id.action_remove -> {
 				showDeletionConfirm(selectedItemsIds, mode)
 				true
@@ -139,6 +160,27 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 			requireViewBinding().recyclerView,
 			R.string.removal_completed,
 			Snackbar.LENGTH_SHORT,
+		).show()
+	}
+
+	private fun showMoveResult(outcome: MoveLocalMangaOutcome) {
+		val text = when (outcome) {
+			is MoveLocalMangaOutcome.Completed -> {
+				val result = outcome.result
+				when {
+					result.failed == 0 -> getString(R.string.manga_moved, result.moved)
+					result.moved == 0 -> getString(R.string.manga_move_failed, result.failed)
+					else -> getString(R.string.manga_moved, result.moved) + " • " +
+						getString(R.string.manga_move_failed, result.failed)
+				}
+			}
+
+			MoveLocalMangaOutcome.TargetUnavailable -> getString(R.string.operation_not_supported)
+		}
+		Snackbar.make(
+			requireViewBinding().recyclerView,
+			text,
+			Snackbar.LENGTH_LONG,
 		).show()
 	}
 }
