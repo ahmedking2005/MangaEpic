@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.local.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,6 +18,8 @@ import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.ui.widgets.ChipsView
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
 import org.koitharu.kotatsu.core.util.ext.call
+import org.koitharu.kotatsu.core.util.ext.isWriteable
+import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.core.util.ext.toFileOrNull
 import org.koitharu.kotatsu.core.util.ext.toUriOrNull
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
@@ -33,8 +36,11 @@ import org.koitharu.kotatsu.list.ui.model.TipModel
 import org.koitharu.kotatsu.local.data.LocalStorageChanges
 import org.koitharu.kotatsu.local.data.LocalStorageManager
 import org.koitharu.kotatsu.local.domain.DeleteLocalMangaUseCase
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaOutcome
+import org.koitharu.kotatsu.local.domain.MoveLocalMangaUseCase
 import org.koitharu.kotatsu.local.domain.model.LocalManga
 import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.remotelist.ui.RemoteListViewModel
 import javax.inject.Inject
 
@@ -46,6 +52,7 @@ class LocalListViewModel @Inject constructor(
 	private val settings: AppSettings,
 	mangaListMapper: MangaListMapper,
 	private val deleteLocalMangaUseCase: DeleteLocalMangaUseCase,
+	private val moveLocalMangaUseCase: MoveLocalMangaUseCase,
 	exploreRepository: ExploreRepository,
 	@param:LocalStorageChanges private val localStorageChanges: SharedFlow<LocalManga?>,
 	private val localStorageManager: LocalStorageManager,
@@ -66,6 +73,7 @@ class LocalListViewModel @Inject constructor(
 ), SharedPreferences.OnSharedPreferenceChangeListener, QuickFilterListener {
 
 	val onMangaRemoved = MutableEventFlow<Unit>()
+	val onMoveOutcome = MutableEventFlow<MoveLocalMangaOutcome>()
 	private val showInlineFilter: Boolean = savedStateHandle[AppRouter.KEY_IS_BOTTOMTAB] ?: false
 
 	init {
@@ -138,6 +146,22 @@ class LocalListViewModel @Inject constructor(
 		launchLoadingJob(Dispatchers.Default) {
 			deleteLocalMangaUseCase(ids)
 			onMangaRemoved.call(Unit)
+		}
+	}
+
+	fun moveToFolder(manga: Collection<Manga>, uri: Uri) {
+		launchLoadingJob(Dispatchers.Default) {
+			val outcome = runCatchingCancellable {
+				localStorageManager.takePermissions(uri)
+				val dir = localStorageManager.resolveUri(uri)
+				check(dir.isWriteable()) { "Target directory is not writable: $dir" }
+				MoveLocalMangaOutcome.Completed(moveLocalMangaUseCase(manga.toList(), dir))
+			}.onFailure {
+				it.printStackTraceDebug()
+			}.getOrElse {
+				MoveLocalMangaOutcome.TargetUnavailable
+			}
+			onMoveOutcome.call(outcome)
 		}
 	}
 
