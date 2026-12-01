@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
  * [org.koitharu.kotatsu.core.model.MangaSource].
  */
 /** Sources removed from Manga Epic by name at the owner's request (2026-11-18). */
+// Build trigger: move-downloaded-manga-to-folder feature (2026-12-01).
 private val REMOVED_SOURCES = setOf(
 	"MANGABALL_AR", "SCANS4U", "ARABTOONS", "ARABSHENTAI", "GMANGA", "HENTAISLAYER",
 	"HENTAMAN", "MANGAATREND", "MANGAHUB_LINK", "MANHATIC", "NIJITRANSLATIONS", "PEACHBL",
