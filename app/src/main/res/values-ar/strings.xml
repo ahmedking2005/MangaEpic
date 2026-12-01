@@ -485,6 +485,7 @@
     <string name="content_type_manga">مانجا</string>
     <string name="categories">القوائم</string>
     <string name="manga_list">قائمة المانجا</string>
+    <string name="move_to_folder">نقل إلى مجلد…</string>
     <string name="moved_to_top">تم تحريكه الى الاعلى</string>
     <string name="zoom_in">تكبير</string>
     <string name="error_corrupted_file">تم استلام بيانات خاطئه او الملف تالف</string>
@@ -589,6 +590,8 @@
     <string name="pages_saving">حفظ الصفحات</string>
     <string name="day">يوم</string>
     <string name="manga_migration">نقل المانجا</string>
+    <string name="manga_move_failed">تعذّر نقل %1$d من المانجا</string>
+    <string name="manga_moved">تم نقل %1$d من المانجا</string>
     <string name="no_chapters_deleted">لم يتم حذف أي فصول</string>
     <string name="delete_read_chapters_summary">احذف الفصول التي قرأتها بالفعل من وحدة التخزين المحلية لتحرير المساحة</string>
     <string name="delete_read_chapters_prompt">سيؤدي هذا إلى حذف جميع الفصول المُعَلمة كـ\"مقروءة\" من وحدة التخزين المحلية لديك بشكل دائم. يمكنك إعادة تنزيلها لاحقًا، ولكن قد يتم فقدان الفصول المستوردة إلى الأبد</string>
